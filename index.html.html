@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard CQ — Live Google Sheets</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+  :root{--bg:#0a0c14;--surface:#111520;--surface2:#171c2e;--border:rgba(255,255,255,0.07);--accent:#4f9eff;--accent2:#a78bfa;--accent3:#34d399;--accent4:#fb923c;--accent5:#f87171;--gold:#fbbf24;--text:#e2e8f0;--muted:#64748b;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse 800px 600px at 20% 10%,rgba(79,158,255,0.05) 0%,transparent 70%),radial-gradient(ellipse 600px 500px at 80% 80%,rgba(167,139,250,0.05) 0%,transparent 70%);}
+
+  #loader{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;}
+  .spin{width:44px;height:44px;border:3px solid rgba(79,158,255,0.2);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #loaderStatus{font-size:.78rem;color:var(--muted);text-align:center;max-width:400px;line-height:1.7;}
+
+  .header{position:sticky;top:0;z-index:100;background:rgba(10,12,20,0.9);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:64px;}
+  .header-brand{display:flex;align-items:center;gap:12px;}
+  .logo{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+  .h-title{font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;letter-spacing:-.02em;}
+  .h-sub{font-size:.7rem;color:var(--muted);}
+  .header-nav{display:flex;gap:4px;}
+  .nav-btn{background:transparent;border:1px solid transparent;color:var(--muted);padding:6px 14px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.8rem;cursor:pointer;transition:all .2s;}
+  .nav-btn:hover{color:var(--text);border-color:var(--border);}
+  .nav-btn.active{background:rgba(79,158,255,.12);border-color:rgba(79,158,255,.3);color:var(--accent);}
+  .header-right{display:flex;align-items:center;gap:10px;}
+  .refresh-btn{display:flex;align-items:center;gap:6px;padding:5px 12px;background:rgba(79,158,255,.08);border:1px solid rgba(79,158,255,.2);color:var(--accent);border-radius:8px;font-size:.75rem;cursor:pointer;transition:all .2s;font-family:'DM Sans',sans-serif;}
+  .refresh-btn:hover{background:rgba(79,158,255,.18);}
+  .badge-live{display:flex;align-items:center;gap:6px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.25);color:var(--accent3);font-size:.72rem;padding:4px 10px;border-radius:20px;}
+  .pdot{width:6px;height:6px;background:var(--accent3);border-radius:50%;animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.4;transform:scale(.8);}}
+
+  .main{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:2rem;}
+  .section{display:none;}.section.active{display:block;animation:fadeIn .4s ease;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+  .sec-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.15em;color:var(--accent);margin-bottom:4px;}
+  .sec-title{font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;letter-spacing:-.03em;margin-bottom:1.5rem;}
+
+  .kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:1rem;margin-bottom:2rem;}
+  .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:1.25rem;position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s;animation:slideUp .5s ease both;}
+  .kpi-card:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.3);}
+  .kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--kc,var(--accent));}
+  @keyframes slideUp{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+  .kpi-card:nth-child(1){--kc:var(--accent);animation-delay:.05s;}
+  .kpi-card:nth-child(2){--kc:var(--accent3);animation-delay:.1s;}
+  .kpi-card:nth-child(3){--kc:var(--gold);animation-delay:.15s;}
+  .kpi-card:nth-child(4){--kc:var(--accent2);animation-delay:.2s;}
+  .kpi-card:nth-child(5){--kc:var(--accent4);animation-delay:.25s;}
+  .kpi-icon{font-size:1.4rem;margin-bottom:.5rem;}
+  .kpi-label{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.25rem;}
+  .kpi-value{font-family:'Syne',sans-serif;font-size:1.8rem;font-weight:800;line-height:1;color:var(--kc,var(--accent));margin-bottom:.2rem;}
+  .kpi-desc{font-size:.72rem;color:var(--muted);}
+
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.25rem;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:1.5rem;position:relative;overflow:hidden;}
+  .card-title{font-family:'Syne',sans-serif;font-weight:700;font-size:.9rem;letter-spacing:-.01em;margin-bottom:1rem;color:var(--text);display:flex;align-items:center;gap:8px;}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;flex-shrink:0;}
+  .chart-wrap{position:relative;}.chart-wrap canvas{max-height:280px;}
+
+  .data-table{width:100%;border-collapse:collapse;font-size:.8rem;}
+  .data-table th{text-align:left;padding:8px 12px;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--border);font-weight:500;}
+  .data-table td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle;}
+  .data-table tr:last-child td{border-bottom:none;}
+  .data-table tr:hover td{background:rgba(255,255,255,.02);}
+
+  .badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:.68rem;font-weight:500;}
+  .bpro{background:rgba(167,139,250,.15);color:var(--accent2);border:1px solid rgba(167,139,250,.25);}
+  .bsenior{background:rgba(251,191,36,.15);color:var(--gold);border:1px solid rgba(251,191,36,.25);}
+  .bconfirme{background:rgba(52,211,153,.12);color:var(--accent3);border:1px solid rgba(52,211,153,.2);}
+  .bjunior{background:rgba(79,158,255,.12);color:var(--accent);border:1px solid rgba(79,158,255,.2);}
+  .bdebutant{background:rgba(248,113,113,.12);color:var(--accent5);border:1px solid rgba(248,113,113,.2);}
+
+  .sbw{display:flex;align-items:center;gap:8px;}
+  .sb{flex:1;height:6px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;}
+  .sbf{height:100%;border-radius:3px;transition:width 1s ease;}
+  .sv{font-size:.75rem;font-weight:600;min-width:28px;text-align:right;}
+
+  .ptabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:1.25rem;}
+  .ptab{background:var(--surface2);border:1px solid var(--border);color:var(--muted);padding:6px 14px;border-radius:30px;font-size:.75rem;cursor:pointer;transition:all .2s;}
+  .ptab:hover{border-color:var(--accent);color:var(--text);}
+  .ptab.active{background:rgba(79,158,255,.15);border-color:rgba(79,158,255,.4);color:var(--accent);}
+
+  .sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;}
+  .scard{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1rem;text-align:center;cursor:pointer;transition:all .2s;}
+  .scard:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .scard.sel{border-color:var(--accent);background:rgba(79,158,255,.07);}
+  .sname{font-family:'Syne',sans-serif;font-weight:700;font-size:.82rem;margin-bottom:4px;}
+  .smeta{font-size:.7rem;color:var(--muted);margin-bottom:8px;}
+
+  .csel{width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.82rem;margin-bottom:8px;cursor:pointer;}
+  .crow{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+  .clabel{width:150px;font-size:.78rem;}
+  .cbar{flex:1;height:8px;background:rgba(255,255,255,.07);border-radius:4px;overflow:hidden;}
+  .cfill{height:100%;border-radius:4px;}
+  .cpct{width:40px;text-align:right;font-size:.78rem;font-weight:600;}
+  .ccq{width:50px;font-size:.72rem;color:var(--muted);}
+
+  .hm{border-radius:10px;overflow:hidden;}
+  .hrow{display:flex;}
+  .hcell{flex:1;height:48px;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:600;transition:filter .2s;}
+  .hcell:hover{filter:brightness(1.3);}
+  .hhead{background:var(--surface2);color:var(--muted);font-size:.65rem;height:32px;}
+  .hname{flex:0 0 130px;padding:0 10px;justify-content:flex-start;font-size:.72rem;}
+
+  .lvl-scale{display:flex;gap:6px;margin-bottom:1rem;}
+  .lvl-item{flex:1;padding:6px 8px;border-radius:8px;font-size:.72rem;text-align:center;}
+
+  /* SETUP PANEL */
+  .setup{background:var(--surface2);border:1px solid rgba(79,158,255,.25);border-radius:14px;padding:24px;margin-bottom:1.5rem;}
+  .setup h3{font-family:'Syne',sans-serif;font-size:1rem;color:var(--accent);margin-bottom:12px;}
+  .setup-row{display:flex;gap:10px;align-items:center;margin-bottom:10px;}
+  .sinput{flex:1;background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--text);padding:9px 14px;border-radius:8px;font-size:.82rem;font-family:'DM Sans',sans-serif;}
+  .sbtn{padding:9px 20px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:.82rem;cursor:pointer;font-family:'DM Sans',sans-serif;font-weight:600;white-space:nowrap;}
+  .sbtn:hover{background:#3b8ae0;}
+  .setup-hint{font-size:.72rem;color:var(--muted);line-height:1.7;}
+  .setup-hint code{color:var(--accent);background:rgba(79,158,255,.1);padding:2px 6px;border-radius:4px;}
+
+  ::-webkit-scrollbar{width:4px;height:4px;}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px;}
+  @media(max-width:900px){.kpi-grid{grid-template-columns:repeat(3,1fr);}.grid-2{grid-template-columns:1fr;}.sgrid{grid-template-columns:repeat(2,1fr);}}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div id="loaderInner" style="display:flex;flex-direction:column;align-items:center;gap:16px;">
+    <div class="spin"></div>
+    <div style="font-family:Syne,sans-serif;font-size:1.1rem;font-weight:700;">Dashboard CQ</div>
+    <div id="loaderStatus">Connexion à Google Sheets…</div>
+  </div>
+  <div id="loaderSetup" style="display:none;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:500px;">
+    <div style="font-size:2rem">⚙️</div>
+    <div style="font-family:Syne,sans-serif;font-size:1.1rem;font-weight:700;color:var(--accent)">Connexion Google Sheets</div>
+    <div style="width:100%">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <input class="sinput" id="tabName" placeholder="Nom de l'onglet (ex: Compétences, Sheet1…)" style="flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(79,158,255,.4);color:var(--text);padding:10px 14px;border-radius:8px;font-size:.9rem;" />
+        <button onclick="connect()" style="padding:10px 20px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:.85rem;cursor:pointer;font-weight:700;white-space:nowrap;">✓ Connecter</button>
+      </div>
+      <div style="font-size:.75rem;color:var(--muted);line-height:1.8;text-align:center;">
+        Sheet ID : <code style="color:var(--accent);background:rgba(79,158,255,.1);padding:2px 6px;border-radius:4px;">1KTyd1i0NsU6sHaB5vdQklSmBXnueStCvyr2KeW863Js</code><br>
+        ⚠️ La Sheet doit être partagée en <strong style="color:var(--text)">« Tout le monde peut voir »</strong>
+      </div>
+    </div>
+    <div id="loaderSetupStatus" style="font-size:.8rem;color:var(--muted);min-height:20px;"></div>
+  </div>
+</div>
+
+<header class="header">
+  <div class="header-brand">
+    <div class="logo">🔬</div>
+    <div><div class="h-title">Suivi Compétences CQ</div><div class="h-sub" id="hSub">Chargement…</div></div>
+  </div>
+  <nav class="header-nav">
+    <button class="nav-btn active" onclick="nav('overview',this)">Vue Globale</button>
+    <button class="nav-btn" onclick="nav('spider',this)">Araignée</button>
+    <button class="nav-btn" onclick="nav('compare',this)">Comparaison</button>
+    <button class="nav-btn" onclick="nav('poly',this)">Polyvalence</button>
+    <button class="nav-btn" onclick="nav('fiches',this)">Fiches</button>
+  </nav>
+  <div class="header-right">
+    <button class="refresh-btn" onclick="refresh()">🔄 Actualiser</button>
+    <div class="badge-live"><div class="pdot"></div><span id="liveTs">Google Sheets</span></div>
+  </div>
+</header>
+
+<main class="main">
+
+<!-- VUE GLOBALE -->
+<section class="section active" id="section-overview">
+  <div class="sec-label">Dashboard Principal</div>
+  <div class="sec-title">Vue d'ensemble — Compétences CQ</div>
+
+  <!-- SETUP est maintenant intégré dans le loader -->
+
+  <div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-icon">👥</div><div class="kpi-label">Effectif CQ</div><div class="kpi-value" id="k-eff">—</div><div class="kpi-desc">Contrôleurs</div></div>
+    <div class="kpi-card"><div class="kpi-icon">📊</div><div class="kpi-label">Moyenne Globale</div><div class="kpi-value" id="k-moy">—</div><div class="kpi-desc" id="k-moy-d">/ 5</div></div>
+    <div class="kpi-card"><div class="kpi-icon">⭐</div><div class="kpi-label">Seniors + Pro</div><div class="kpi-value" id="k-sr">—</div><div class="kpi-desc" id="k-sr-d"></div></div>
+    <div class="kpi-card"><div class="kpi-icon">🔄</div><div class="kpi-label">Polyvalence</div><div class="kpi-value" id="k-poly">—</div><div class="kpi-desc">Taux moyen</div></div>
+    <div class="kpi-card"><div class="kpi-icon">⚠️</div><div class="kpi-label">En Formation</div><div class="kpi-value" id="k-form">—</div><div class="kpi-desc" id="k-form-d"></div></div>
+  </div>
+
+  <div class="lvl-scale">
+    <div class="lvl-item" style="background:rgba(248,113,113,.12);color:#f87171;border:1px solid rgba(248,113,113,.2);">🔴 Débutant<br><small style="color:var(--muted)">0 – 1.5</small></div>
+    <div class="lvl-item" style="background:rgba(251,191,36,.1);color:#fbbf24;border:1px solid rgba(251,191,36,.2);">🟡 Junior<br><small style="color:var(--muted)">1.5 – 2.5</small></div>
+    <div class="lvl-item" style="background:rgba(52,211,153,.1);color:#34d399;border:1px solid rgba(52,211,153,.2);">🟢 Confirmé<br><small style="color:var(--muted)">2.5 – 3.5</small></div>
+    <div class="lvl-item" style="background:rgba(251,191,36,.15);color:#fbbf24;border:1px solid rgba(251,191,36,.3);">⭐ Senior<br><small style="color:var(--muted)">3.5 – 4.5</small></div>
+    <div class="lvl-item" style="background:rgba(167,139,250,.15);color:#a78bfa;border:1px solid rgba(167,139,250,.3);">💎 Professionel<br><small style="color:var(--muted)">4.5 – 5</small></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card"><div class="card-title"><span class="dot"></span>Niveau moyen par Contrôleur</div><div class="chart-wrap"><canvas id="barChart"></canvas></div></div>
+    <div class="card"><div class="card-title"><span class="dot" style="background:var(--accent2)"></span>Répartition des Niveaux</div><div class="chart-wrap"><canvas id="dnutChart"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-title"><span class="dot" style="background:var(--accent3)"></span>Tableau des Contrôleurs<span id="tsLabel" style="margin-left:auto;font-size:.68rem;color:var(--muted);font-weight:400"></span></div>
+    <table class="data-table"><thead><tr><th>Contrôleur</th><th>Niveau</th><th>Moy.</th><th>Score</th><th>L1</th><th>L2</th><th>L3</th><th>T</th><th>F</th><th>M</th><th>Commentaire</th></tr></thead><tbody id="mainTbl"></tbody></table>
+  </div>
+</section>
+
+<!-- ARAIGNÉE -->
+<section class="section" id="section-spider">
+  <div class="sec-label">Profils Individuels</div><div class="sec-title">Diagrammes Araignée</div>
+  <div class="card" style="margin-bottom:1.25rem;">
+    <div class="card-title"><span class="dot"></span>Radar Individuel</div>
+    <div class="ptabs" id="ptabs"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;">
+      <div class="chart-wrap"><canvas id="spiderMain" style="max-height:340px"></canvas></div>
+      <div id="spiderStats" style="display:flex;flex-direction:column;justify-content:center;gap:8px"></div>
+    </div>
+  </div>
+  <div class="card"><div class="card-title"><span class="dot" style="background:var(--accent2)"></span>Tous les profils</div><div class="sgrid" id="sgrid"></div></div>
+</section>
+
+<!-- COMPARAISON -->
+<section class="section" id="section-compare">
+  <div class="sec-label">Analyse Croisée</div><div class="sec-title">Comparaison des Compétences</div>
+  <div class="grid-2" style="margin-bottom:1.25rem;">
+    <div class="card"><div class="card-title"><span class="dot"></span>Contrôleur A</div><select class="csel" id="cmpA" onchange="updateCmp()"></select><div id="infoA"></div></div>
+    <div class="card"><div class="card-title"><span class="dot" style="background:var(--accent2)"></span>Contrôleur B</div><select class="csel" id="cmpB" onchange="updateCmp()"></select><div id="infoB"></div></div>
+  </div>
+  <div class="card"><div class="card-title"><span class="dot"></span>Radar comparatif</div><div class="chart-wrap"><canvas id="cmpChart" style="max-height:380px"></canvas></div></div>
+  <div class="card" style="margin-top:1.25rem;"><div class="card-title"><span class="dot" style="background:var(--accent3)"></span>Écarts</div><div id="gaps"></div></div>
+</section>
+
+<!-- POLYVALENCE -->
+<section class="section" id="section-poly">
+  <div class="sec-label">Couverture</div><div class="sec-title">Polyvalence &amp; Couverture des Lignes</div>
+  <div class="grid-2">
+    <div class="card"><div class="card-title"><span class="dot"></span>Postes par CQ</div><div class="chart-wrap"><canvas id="polyChart"></canvas></div></div>
+    <div class="card"><div class="card-title"><span class="dot" style="background:var(--accent3)"></span>Couverture par Ligne</div><div id="covLines" style="padding-top:8px"></div></div>
+  </div>
+  <div class="card"><div class="card-title"><span class="dot" style="background:var(--accent2)"></span>Heatmap Polyvalence</div><div id="heatmap" class="hm"></div></div>
+</section>
+
+<!-- FICHES -->
+<section class="section" id="section-fiches">
+  <div class="sec-label">Détail</div><div class="sec-title">Fiches Individuelles</div>
+  <div class="ptabs" id="ftabs"></div>
+  <div id="ficheContent"></div>
+</section>
+
+</main>
+
+<script>
+// ══════════════════════════════════════════════════
+//  CONFIG FIXE — seul le nom de l'onglet change
+// ══════════════════════════════════════════════════
+const SID   = "1KTyd1i0NsU6sHaB5vdQklSmBXnueStCvyr2KeW863Js";
+const COMPS = ['Doc. SOP','Procédés','Défauts','Non-conform.','Tests','Ctrl. site','Décision'];
+const COMPF = ['Doc. SOP / Dessin technique','Connais. Procédés fabrication','Maîtrise défauts (Maj/Min/Crit)','Gestion non-conformités','Maîtrise tests et méthodes','Points de contrôle site','Capacité prise de décision'];
+const LF    = ['L1 Pré-asm.','L2 Après mouss.','L3 Asm. final','T Thermoform.','F Façonnage','M Moussage'];
+const S     = {pro:4.5,sr:3.5,co:2.5,jr:1.5};
+
+let C=[],COV=[],KPI={};
+let bChart=null,dChart=null,spMain=null,pChart=null,cChart=null;
+let spInit=false,pInit=false;
+
+// ══════════════════════════════════════════════════
+//  CHARGEMENT CSV
+// ══════════════════════════════════════════════════
+async function load(tab){
+  showLdr('loading');
+  stat("Connexion à Google Sheets…");
+  // Génère variantes avec/sans accent pour l'onglet
+  function variants(name){
+    const sans=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    return [...new Set([name,sans,name.toLowerCase(),sans.toLowerCase()])];
+  }
+  const baseTabs = tab
+    ? [tab,"Compétences","Competences","Sheet1","Feuille1","Data","CQ","Suivi"]
+    : ["Compétences","Competences","Sheet1","Feuille1","Data","CQ","Suivi","Sheet2"];
+  const allTabs = [...new Set(baseTabs.flatMap(variants))];
+
+  for(const t of allTabs){
+    try{
+      stat(`Essai onglet : "${t}"…`);
+      // Essaie gviz ET export (deux APIs Google)
+      const urls=[
+        `https://docs.google.com/spreadsheets/d/${SID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(t)}`,
+        `https://docs.google.com/spreadsheets/d/${SID}/export?format=csv&sheet=${encodeURIComponent(t)}`
+      ];
+      let found=false;
+      for(const url of urls){
+        try{
+          const r=await fetch(url,{cache:'no-cache'});
+          if(!r.ok)continue;
+          const txt=await r.text();
+          if(!txt||txt.includes('<!DOCTYPE')||txt.includes('<html')||txt.trim().length<20)continue;
+          const d=csv2data(txt);
+          if(!d||d.C.length===0)continue;
+          localStorage.setItem('cq_tab',t);
+          document.getElementById('tabName').value=t;
+          apply(d);found=true;return;
+        }catch(e2){console.warn('url fail',url,e2);}
+      }
+      if(found)return;
+    }catch(e){console.warn(t,e);}
+  }
+  errLdr();
+}
+
+function connect(){
+  const t=document.getElementById('tabName').value.trim();
+  if(!t){
+    const el=document.getElementById('loaderSetupStatus');
+    if(el)el.innerHTML='<span style="color:#fbbf24">⚠️ Entrez le nom de l\'onglet</span>';
+    return;
+  }
+  const el=document.getElementById('loaderSetupStatus');
+  if(el)el.innerHTML='<span style="color:var(--muted)">Connexion en cours…</span>';
+  showLdr('loading');
+  reset(); load(t);
+}
+
+async function refresh(){
+  showLdr('loading');
+  stat('Actualisation…');
+  reset();
+  await load(localStorage.getItem('cq_tab')||document.getElementById('tabName').value.trim());
+}
+
+function reset(){
+  spInit=false;pInit=false;
+  ['ptabs','sgrid','covLines','heatmap','ftabs'].forEach(id=>document.getElementById(id).innerHTML='');
+}
+
+// ══════════════════════════════════════════════════
+//  PARSER CSV → données métier
+// ══════════════════════════════════════════════════
+function csv2data(raw){
+  function parseLine(s){
+    const r=[];let c='',q=false;
+    for(let i=0;i<s.length;i++){const ch=s[i];if(ch==='"'){q=!q;}else if(ch===','&&!q){r.push(c.trim());c='';}else c+=ch;}
+    r.push(c.trim()); return r;
+  }
+  const lines=raw.trim().split('\n').filter(l=>l.trim());
+  if(lines.length<2)return null;
+  const H=parseLine(lines[0]).map(h=>h.replace(/"/g,'').toLowerCase().replace(/[\s_\-éèàâ]/g,'').trim());
+  const rows=lines.slice(1).map(parseLine).filter(r=>r.some(x=>x.trim()));
+
+  // Cherche colonne par mots-clés
+  function ci(...keys){for(const k of keys){const i=H.findIndex(h=>keys.some(kk=>h.includes(kk)));if(i>=0)return i;}return-1;}
+  function col(...keys){for(const k of keys){const i=H.findIndex(h=>h.includes(k));if(i>=0)return i;}return-1;}
+
+  const IDX={
+    nom:   col('nom','name','prenom','agent','ctrl') ?? 0,
+    niv:   col('niveau','level','niv'),
+    moy:   col('moy','avg','moyenne','globalscr','global','score'),
+    l1:    col('l1','preassem','preal1'),
+    l2:    col('l2','apresm','l2aprs'),
+    l3:    col('l3','assemfin','finall3'),
+    t:     col('thermo','thermoformat'),
+    f:     col('faon','faonnag','facl','faconn'),
+    m:     col('moussage','mousl'),
+    c1:    col('c1','docsop','sop','c1doc'),
+    c2:    col('c2','proc','c2proc'),
+    c3:    col('c3','dfaut','maitrisdef','c3def'),
+    c4:    col('c4','nonconf','c4non'),
+    c5:    col('c5','test','mthode','c5test'),
+    c6:    col('c6','pointctrl','c6point'),
+    c7:    col('c7','dcision','capac','c7dec'),
+    postes:col('postes','nbpostes'),
+    poly:  col('poly','tauxpoly','taux'),
+    com:   col('com','obs','statut','action','commentaire','remarque'),
+  };
+
+  function val(row,key){
+    const i=IDX[key];
+    if(i<0||i>=row.length)return null;
+    const v=parseFloat(String(row[i]).replace(/"/g,'').replace(',','.'));
+    return isNaN(v)?null:Math.round(v*100)/100;
+  }
+
+  function nlvl(v){
+    if(v>=S.pro) return'Professionel';
+    if(v>=S.sr)  return'Senior';
+    if(v>=S.co)  return'Confirmé';
+    if(v>=S.jr)  return'Junior';
+    return'Débutant';
+  }
+
+  const ctrl=rows.map(row=>{
+    const nom=String(row[IDX.nom]||'').replace(/"/g,'').trim();
+    if(!nom||/moyen|total|equipe|moy\./i.test(nom))return null;
+    const la=[val(row,'l1'),val(row,'l2'),val(row,'l3'),val(row,'t'),val(row,'f'),val(row,'m')];
+    const sp=[val(row,'c1'),val(row,'c2'),val(row,'c3'),val(row,'c4'),val(row,'c5'),val(row,'c6'),val(row,'c7')];
+    let avg=val(row,'moy');
+    if(!avg){const vv=sp.filter(x=>x!==null);avg=vv.length?Math.round(vv.reduce((a,b)=>a+b,0)/vv.length*100)/100:0;}
+    if(!avg){const vv=la.filter(x=>x!==null);avg=vv.length?Math.round(vv.reduce((a,b)=>a+b,0)/vv.length*100)/100:0;}
+    const niv=String(row[IDX.niv]||'').replace(/"/g,'').trim()||nlvl(avg);
+    const postes=val(row,'postes')??la.filter(x=>x!==null).length;
+    const poly=val(row,'poly')??Math.round(postes/6*100);
+    const com=IDX.com>=0?String(row[IDX.com]||'').replace(/"/g,'').trim():'';
+    return{name:nom,niveau:niv,avg,ligneAvg:la,spider:sp,postes,poly,comment:com};
+  }).filter(Boolean);
+
+  if(!ctrl.length)return null;
+  const n=ctrl.length;
+  const kpi={
+    eff:n,
+    moy:Math.round(ctrl.reduce((s,c)=>s+c.avg,0)/n*100)/100,
+    pro:ctrl.filter(c=>c.niveau==='Professionel').length,
+    sr: ctrl.filter(c=>c.niveau==='Senior').length,
+    co: ctrl.filter(c=>c.niveau==='Confirmé').length,
+    jr: ctrl.filter(c=>c.niveau==='Junior').length,
+    db: ctrl.filter(c=>c.niveau==='Débutant').length,
+    form:ctrl.filter(c=>['Débutant','Junior'].includes(c.niveau)).length,
+    poly:Math.round(ctrl.reduce((s,c)=>s+c.poly,0)/n),
+  };
+  const cov=[0,1,2,3,4,5].map(j=>{
+    const q=ctrl.filter(c=>c.ligneAvg[j]!==null);
+    const a=q.length?Math.round(q.reduce((s,c)=>s+c.ligneAvg[j],0)/q.length*100)/100:0;
+    return{ligne:LF[j],cq:`${q.length}/${n}`,pct:Math.round(q.length/n*100),avg:a};
+  });
+  return{C:ctrl,KPI:kpi,COV:cov,ts:new Date().toLocaleString('fr-FR')};
+}
+
+// ══════════════════════════════════════════════════
+//  APPLY
+// ══════════════════════════════════════════════════
+function apply(d){
+  C=d.C; KPI=d.KPI; COV=d.COV;
+  hideLdr();
+  // setupBox est dans le loader, hideLdr() suffit
+  renderKPI(); renderOverview(d.ts); fillSelects();
+  document.getElementById('hSub').textContent=`${C.length} Contrôleurs — ${d.ts}`;
+  document.getElementById('liveTs').textContent=d.ts;
+  document.getElementById('tsLabel').textContent='🔄 '+d.ts;
+}
+
+// ══════════════════════════════════════════════════
+//  KPI
+// ══════════════════════════════════════════════════
+function renderKPI(){
+  const k=KPI;
+  document.getElementById('k-eff').textContent=k.eff;
+  document.getElementById('k-moy').textContent=k.moy;
+  document.getElementById('k-moy-d').textContent='/ 5 — '+nlbl(k.moy);
+  const elite=k.sr+(k.pro||0);
+  document.getElementById('k-sr').textContent=elite;
+  document.getElementById('k-sr-d').textContent=Math.round(elite/k.eff*100)+"% de l'équipe";
+  document.getElementById('k-poly').textContent=k.poly+'%';
+  document.getElementById('k-form').textContent=k.form;
+  document.getElementById('k-form-d').textContent=Math.round(k.form/k.eff*100)+"% de l'équipe";
+}
+
+// ══════════════════════════════════════════════════
+//  OVERVIEW
+// ══════════════════════════════════════════════════
+function renderOverview(ts){
+  if(bChart)bChart.destroy();
+  bChart=new Chart(document.getElementById('barChart').getContext('2d'),{
+    type:'bar',
+    data:{labels:C.map(c=>c.name.split(' ')[0]),datasets:[{data:C.map(c=>c.avg),backgroundColor:C.map(c=>nc(c.niveau)+'33'),borderColor:C.map(c=>nc(c.niveau)),borderWidth:2,borderRadius:6}]},
+    options:{responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:(ctx)=>{const c=C[ctx.dataIndex];return[`Score: ${c.avg}/5`,`Niveau: ${c.niveau}`,c.comment];}}}},scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#64748b',font:{size:10}}},y:{min:0,max:5,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#64748b',font:{size:10}}}}}
+  });
+
+  if(dChart)dChart.destroy();
+  const dl=[],dd=[],dc=[];
+  if(KPI.pro){dl.push(`💎 Professionel (${KPI.pro})`);dd.push(KPI.pro);dc.push('rgba(167,139,250,.8)');}
+  if(KPI.sr) {dl.push(`⭐ Senior (${KPI.sr})`);       dd.push(KPI.sr); dc.push('rgba(251,191,36,.8)');}
+  if(KPI.co) {dl.push(`✅ Confirmé (${KPI.co})`);     dd.push(KPI.co); dc.push('rgba(52,211,153,.8)');}
+  if(KPI.jr) {dl.push(`🔵 Junior (${KPI.jr})`);       dd.push(KPI.jr); dc.push('rgba(79,158,255,.8)');}
+  if(KPI.db) {dl.push(`⚠️ Débutant (${KPI.db})`);     dd.push(KPI.db); dc.push('rgba(248,113,113,.8)');}
+  dChart=new Chart(document.getElementById('dnutChart').getContext('2d'),{
+    type:'doughnut',
+    data:{labels:dl,datasets:[{data:dd,backgroundColor:dc,borderColor:['#0a0c14'],borderWidth:3}]},
+    options:{responsive:true,cutout:'68%',plugins:{legend:{position:'bottom',labels:{color:'#94a3b8',font:{size:10},padding:12,boxWidth:12}}}}
+  });
+
+  const tb=document.getElementById('mainTbl'); tb.innerHTML='';
+  C.forEach(c=>{
+    const tr=document.createElement('tr');
+    const bar=`<div class="sbw"><div class="sb"><div class="sbf" style="width:${c.avg/5*100}%;background:${nc(c.niveau)}"></div></div><span class="sv" style="color:${nc(c.niveau)}">${c.avg}</span></div>`;
+    const lv=c.ligneAvg.map(v=>v===null?'<span style="color:var(--muted)">—</span>':`<span style="color:${sc(v)}">${v.toFixed(1)}</span>`).join('</td><td>');
+    tr.innerHTML=`<td style="font-weight:500">${c.name}</td><td><span class="badge ${bc(c.niveau)}">${c.niveau}</span></td><td>${c.avg}/5</td><td>${bar}</td><td>${lv}</td><td style="color:var(--muted);font-size:.72rem">${c.comment}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+// ══════════════════════════════════════════════════
+//  UTILS COULEURS
+// ══════════════════════════════════════════════════
+function nlbl(v){if(v>=S.pro)return'Professionel';if(v>=S.sr)return'Senior';if(v>=S.co)return'Confirmé';if(v>=S.jr)return'Junior';return'Débutant';}
+function nc(n){if(n==='Professionel')return'#a78bfa';if(n==='Senior')return'#fbbf24';if(n==='Confirmé')return'#34d399';if(n==='Junior')return'#4f9eff';return'#f87171';}
+function bc(n){if(n==='Professionel')return'bpro';if(n==='Senior')return'bsenior';if(n==='Confirmé')return'bconfirme';if(n==='Junior')return'bjunior';return'bdebutant';}
+function sc(v){if(v>=S.pro)return'#a78bfa';if(v>=S.sr)return'#fbbf24';if(v>=S.co)return'#34d399';if(v>=S.jr)return'#4f9eff';if(v>=.5)return'#fb923c';return'#f87171';}
+function hc(v){if(v===null)return'rgba(255,255,255,.04)';if(v>=4.5)return'rgba(167,139,250,.2)';if(v>=3.5)return'rgba(251,191,36,.2)';if(v>=2.5)return'rgba(52,211,153,.15)';if(v>=1.5)return'rgba(79,158,255,.15)';if(v>=.5)return'rgba(251,146,60,.15)';return'rgba(248,113,113,.15)';}
+
+// ══════════════════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════════════════
+function nav(id,btn){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('section-'+id).classList.add('active'); btn.classList.add('active');
+  if(id==='spider')initSpider();
+  if(id==='compare')initCmp();
+  if(id==='poly')initPoly();
+  if(id==='fiches')initFiches();
+}
+
+// ══════════════════════════════════════════════════
+//  SPIDER
+// ══════════════════════════════════════════════════
+function initSpider(){
+  if(spInit)return; spInit=true;
+  const tabs=document.getElementById('ptabs'), grid=document.getElementById('sgrid');
+  C.forEach((c,i)=>{
+    const b=document.createElement('button'); b.className='ptab'+(i===0?' active':''); b.textContent=c.name.split(' ')[0]; b.onclick=()=>selP(i); tabs.appendChild(b);
+    const d=document.createElement('div'); d.className='scard'+(i===0?' sel':''); d.onclick=()=>selP(i);
+    d.innerHTML=`<div class="sname">${c.name.split(' ')[0]}</div><div class="smeta"><span class="badge ${bc(c.niveau)}">${c.niveau}</span> ${c.avg}/5</div><canvas id="m${i}" style="width:100%;max-height:160px"></canvas>`;
+    grid.appendChild(d);
+    setTimeout(()=>{new Chart(document.getElementById('m'+i).getContext('2d'),rdr(c,true));},60*i);
+  });
+  selP(0);
+}
+function selP(i){
+  document.querySelectorAll('.ptab').forEach((b,j)=>b.classList.toggle('active',j===i));
+  document.querySelectorAll('.scard').forEach((d,j)=>d.classList.toggle('sel',j===i));
+  const c=C[i]; if(spMain)spMain.destroy(); spMain=new Chart(document.getElementById('spiderMain').getContext('2d'),rdr(c,false));
+  document.getElementById('spiderStats').innerHTML=`
+    <div style="margin-bottom:12px"><div style="font-family:Syne,sans-serif;font-size:1.1rem;font-weight:800">${c.name}</div>
+    <div style="display:flex;gap:8px;margin-top:6px;align-items:center"><span class="badge ${bc(c.niveau)}">${c.niveau}</span><span style="color:${nc(c.niveau)};font-weight:700">${c.avg}/5</span></div>
+    <div style="color:var(--muted);font-size:.78rem;margin-top:4px">${c.comment}</div></div>
+    ${COMPS.map((cm,j)=>`<div style="margin-bottom:6px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:.72rem;color:var(--muted)">${cm}</span><span style="font-size:.72rem;font-weight:600;color:${sc(c.spider[j]||0)}">${c.spider[j]??'—'}</span></div>
+      <div class="sb"><div class="sbf" style="width:${(c.spider[j]||0)/5*100}%;background:${sc(c.spider[j]||0)}"></div></div>
+    </div>`).join('')}
+    <div style="margin-top:12px;padding:10px;background:var(--surface2);border-radius:8px;font-size:.75rem">
+      <span style="color:var(--muted)">Postes:</span> <strong>${c.postes}/6</strong> &nbsp;|&nbsp;
+      <span style="color:var(--muted)">Poly.:</span> <strong style="color:${c.poly===100?'var(--accent3)':'var(--accent)'}">${c.poly}%</strong>
+    </div>`;
+}
+function rdr(c,mini){
+  const col=nc(c.niveau);
+  return{type:'radar',data:{labels:mini?COMPS.map(l=>l.length>8?l.slice(0,8)+'.':l):COMPS,datasets:[{data:c.spider.map(v=>v||0),backgroundColor:col+'1a',borderColor:col,pointBackgroundColor:col,pointBorderColor:'#0a0c14',pointRadius:mini?2:4,borderWidth:mini?1.5:2}]},options:{responsive:true,scales:{r:{min:0,max:5,ticks:{display:false},grid:{color:'rgba(255,255,255,.06)'},pointLabels:{color:mini?'rgba(255,255,255,.4)':'#94a3b8',font:{size:mini?7:10}}}},plugins:{legend:{display:false}}}};
+}
+
+// ══════════════════════════════════════════════════
+//  COMPARAISON
+// ══════════════════════════════════════════════════
+function fillSelects(){['cmpA','cmpB'].forEach((id,i)=>{document.getElementById(id).innerHTML=C.map((c,j)=>`<option value="${j}"${j===i?' selected':''}>${c.name}</option>`).join('');});}
+function initCmp(){updateCmp();}
+function updateCmp(){
+  const a=C[+document.getElementById('cmpA').value], b=C[+document.getElementById('cmpB').value];
+  ['A','B'].forEach((l,i)=>{const c=i===0?a:b; document.getElementById('info'+l).innerHTML=`<div style="margin-top:8px;padding:10px;background:var(--surface2);border-radius:8px"><div style="font-weight:600">${c.name}</div><div style="display:flex;gap:8px;margin-top:4px;align-items:center"><span class="badge ${bc(c.niveau)}">${c.niveau}</span><span style="color:${nc(c.niveau)}">${c.avg}/5</span></div></div>`;});
+  if(cChart)cChart.destroy();
+  cChart=new Chart(document.getElementById('cmpChart').getContext('2d'),{type:'radar',data:{labels:COMPS,datasets:[{label:a.name.split(' ')[0],data:a.spider.map(v=>v||0),backgroundColor:'rgba(79,158,255,.12)',borderColor:'#4f9eff',pointBackgroundColor:'#4f9eff',pointRadius:4,borderWidth:2},{label:b.name.split(' ')[0],data:b.spider.map(v=>v||0),backgroundColor:'rgba(167,139,250,.12)',borderColor:'#a78bfa',pointBackgroundColor:'#a78bfa',pointRadius:4,borderWidth:2}]},options:{responsive:true,scales:{r:{min:0,max:5,ticks:{display:false},grid:{color:'rgba(255,255,255,.06)'},pointLabels:{color:'#94a3b8',font:{size:11}}}},plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}}}});
+  document.getElementById('gaps').innerHTML=COMPS.map((cm,j)=>{const d=(a.spider[j]||0)-(b.spider[j]||0);const col=d>0?'#4f9eff':d<0?'#a78bfa':'#64748b';const w=d>0?a.name.split(' ')[0]:d<0?b.name.split(' ')[0]:'Égalité';return`<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:0 0 130px;font-size:.78rem">${cm}</span><span style="flex:0 0 32px;text-align:right;font-size:.78rem;color:#4f9eff">${a.spider[j]??'—'}</span><div style="flex:1;position:relative;height:6px;background:rgba(255,255,255,.06);border-radius:3px">${d>0?`<div style="position:absolute;right:50%;width:${Math.abs(d)/5*50}%;height:100%;background:#4f9eff;border-radius:3px"></div>`:d<0?`<div style="position:absolute;left:50%;width:${Math.abs(d)/5*50}%;height:100%;background:#a78bfa;border-radius:3px"></div>`:'<div style="position:absolute;left:50%;width:2px;height:100%;background:#64748b;border-radius:1px;margin-left:-1px"></div>'}</div><span style="flex:0 0 32px;font-size:.78rem;color:#a78bfa">${b.spider[j]??'—'}</span><span style="flex:0 0 80px;font-size:.72rem;color:${col};text-align:right">${d===0?'—':(d>0?'+':'')+d.toFixed(2)+' '+w}</span></div>`;}).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  POLYVALENCE
+// ══════════════════════════════════════════════════
+function initPoly(){
+  if(pInit)return; pInit=true;
+  pChart=new Chart(document.getElementById('polyChart').getContext('2d'),{type:'bar',data:{labels:C.map(c=>c.name.split(' ')[0]),datasets:[{data:C.map(c=>c.postes),backgroundColor:C.map(c=>c.poly===100?'rgba(52,211,153,.5)':c.poly>=50?'rgba(79,158,255,.5)':'rgba(248,113,113,.5)'),borderColor:C.map(c=>c.poly===100?'#34d399':c.poly>=50?'#4f9eff':'#f87171'),borderWidth:2,borderRadius:6}]},options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false}},scales:{x:{min:0,max:6,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#64748b',font:{size:10}}},y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#64748b',font:{size:10}}}}}});
+  const cl=document.getElementById('covLines');
+  COV.forEach(c=>{const col=c.pct===100?'#34d399':'#4f9eff';cl.innerHTML+=`<div class="crow"><span class="clabel">${c.ligne}</span><div class="cbar"><div class="cfill" style="width:${c.pct}%;background:${col}"></div></div><span class="cpct" style="color:${col}">${c.pct}%</span><span class="ccq">${c.cq}</span></div>`;});
+  const hm=document.getElementById('heatmap');
+  let h='<div class="hrow"><div class="hcell hhead hname">CQ \\ Ligne</div>';
+  LF.forEach(l=>{h+=`<div class="hcell hhead">${l}</div>`;});
+  h+='<div class="hcell hhead">Poly.</div></div>'; hm.innerHTML=h;
+  C.forEach(c=>{let r=`<div class="hrow"><div class="hcell hname" style="color:${nc(c.niveau)}">${c.name.split(' ')[0]}</div>`;c.ligneAvg.forEach(v=>{const t=v===null?'<span style="color:rgba(255,255,255,.15)">—</span>':`<span style="color:${sc(v)}">${v.toFixed(1)}</span>`;r+=`<div class="hcell" style="background:${hc(v)}">${t}</div>`;});r+=`<div class="hcell" style="color:${c.poly===100?'#34d399':c.poly>=50?'#4f9eff':'#f87171'};font-weight:700">${c.poly}%</div></div>`;hm.innerHTML+=r;});
+}
+
+// ══════════════════════════════════════════════════
+//  FICHES
+// ══════════════════════════════════════════════════
+function initFiches(){
+  const ft=document.getElementById('ftabs');if(ft.innerHTML)return;
+  C.forEach((c,i)=>{const b=document.createElement('button');b.className='ptab'+(i===0?' active':'');b.textContent=c.name.split(' ')[0];b.onclick=()=>{document.querySelectorAll('#ftabs .ptab').forEach(x=>x.classList.remove('active'));b.classList.add('active');showF(i);};ft.appendChild(b);});
+  showF(0);
+}
+function showF(i){
+  const c=C[i];
+  document.getElementById('ficheContent').innerHTML=`<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.25rem">
+      <div><div style="font-family:Syne,sans-serif;font-size:1.4rem;font-weight:800">👤 ${c.name}</div>
+      <div style="display:flex;gap:8px;margin-top:6px;align-items:center"><span class="badge ${bc(c.niveau)}">${c.niveau}</span><span style="color:${nc(c.niveau)};font-size:1.1rem;font-weight:700">${c.avg}/5</span>${c.comment?`<span style="color:var(--muted);font-size:.8rem">— ${c.comment}</span>`:''}</div></div>
+      <div style="text-align:right"><div style="font-size:.72rem;color:var(--muted)">Postes actifs</div><div style="font-size:1.4rem;font-weight:800;color:${c.poly===100?'var(--accent3)':'var(--accent)'}">${c.postes}/6</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem">
+      <div><div class="card-title"><span class="dot"></span>Scores par Ligne</div>
+      ${LF.map((l,j)=>{const v=c.ligneAvg[j];if(v===null)return`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border)"><span style="font-size:.8rem">${l}</span><span style="color:var(--muted);font-size:.78rem">Non affecté</span></div>`;return`<div style="padding:7px 0;border-bottom:1px solid var(--border)"><div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="font-size:.78rem">${l}</span><span style="color:${sc(v)};font-weight:600;font-size:.78rem">${v.toFixed(2)}</span></div><div class="sb"><div class="sbf" style="width:${v/5*100}%;background:${sc(v)}"></div></div></div>`;}).join('')}</div>
+      <div><div class="card-title"><span class="dot" style="background:var(--accent2)"></span>Profil Araignée</div><div class="chart-wrap"><canvas id="fSpider" style="max-height:250px"></canvas></div></div>
+    </div>
+    <div style="margin-top:1.25rem"><div class="card-title"><span class="dot" style="background:var(--accent3)"></span>Compétences Métier</div>
+    <table class="data-table"><thead><tr><th>Compétence</th><th>Score</th><th>Niveau</th><th>Barre</th><th>Action</th></tr></thead><tbody>
+    ${COMPF.map((cm,j)=>{const sv=c.spider[j]||0;const nl=nlbl(sv);const ac=sv>=3.5?'✅ Maîtrisé':sv>=2.5?'📈 Progresser':'🎓 Former';return`<tr><td style="font-size:.78rem">${cm}</td><td style="color:${sc(sv)};font-weight:600">${sv.toFixed(2)}</td><td><span class="badge ${bc(nl)}">${nl}</span></td><td><div class="sb" style="width:120px"><div class="sbf" style="width:${sv/5*100}%;background:${sc(sv)}"></div></div></td><td style="font-size:.72rem;color:var(--muted)">${ac}</td></tr>`;}).join('')}
+    </tbody></table></div></div>`;
+  setTimeout(()=>{new Chart(document.getElementById('fSpider').getContext('2d'),rdr(c,false));},50);
+}
+
+// ══════════════════════════════════════════════════
+//  LOADER
+// ══════════════════════════════════════════════════
+function showLdr(mode){
+  const ldr=document.getElementById('loader');
+  ldr.style.display='flex';
+  if(mode==='setup'){
+    document.getElementById('loaderInner').style.display='none';
+    document.getElementById('loaderSetup').style.display='flex';
+  } else {
+    document.getElementById('loaderInner').style.display='flex';
+    document.getElementById('loaderSetup').style.display='none';
+  }
+}
+function hideLdr(){document.getElementById('loader').style.display='none';}
+function stat(m){const el=document.getElementById('loaderStatus');if(el)el.textContent=m;}
+function errLdr(){
+  showLdr('setup');
+  const el=document.getElementById('loaderSetupStatus');
+  if(el)el.innerHTML='<span style="color:#f87171">❌ Onglet introuvable ou Sheet non partagée publiquement.</span>';
+}
+
+// ══════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════
+const savedTab=localStorage.getItem('cq_tab');
+if(savedTab){
+  document.getElementById('tabName').value=savedTab;
+  load(savedTab);
+} else {
+  // Pas de tab sauvegardé : affiche directement le panneau de connexion
+  showLdr('setup');
+}
+</script>
+</body>
+</html>
